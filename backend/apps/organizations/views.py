@@ -642,34 +642,32 @@ from apps.hr.models import Employee
 from apps.accounts.models import User  # Adjust if your User model is elsewhere
 
 
-def get_user_organization(user):
-    """
-    Returns the organization linked to the user.
-    Priority:
-    1. Employee organization
-    2. Organization creator (main admin)
-    3. OrganizationUser mapping
-    """
 
-    # 1️⃣ Employee-based organization
+def get_user_organization(user):
+
+    if not user or not user.is_authenticated:
+        return None
+
+    # 1. Employee organization
     try:
-        if hasattr(user, "employee") and user.employee.organization:
-            return user.employee.organization
-    except Employee.DoesNotExist:
+        employee = user.employee
+        if employee.organization:
+            return employee.organization
+    except (Employee.DoesNotExist, AttributeError):
         pass
 
-    # 2️⃣ Organization creator (main admin)
+    # 2. Organization created by user
     org = Organization.objects.filter(created_by=user).first()
     if org:
         return org
 
-    # 3️⃣ OrganizationUser mapping (optional / legacy)
+    # 3. OrganizationUser mapping
     try:
-        return OrganizationUser.objects.get(user=user).organization
+        return OrganizationUser.objects.get(
+            user=user
+        ).organization
     except OrganizationUser.DoesNotExist:
-        pass
-
-    return None
+        return None
 
 
 
@@ -687,22 +685,33 @@ class TrainingVideoUploadView(CreateAPIView):
             organization=organization,
             uploaded_by=self.request.user
         )
-
-
 class TrainingVideoListView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        organization = get_user_organization(request.user)
+        user = request.user
+
+        if not user.is_authenticated:
+            return Response(
+                {"error": "Authentication required"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        organization = get_user_organization(user)
+
         if not organization:
             return Response(
                 {"error": "You are not associated with any organization."},
                 status=status.HTTP_403_FORBIDDEN
             )
-        videos = TrainingVideo.objects.filter(organization=organization).order_by('-created_at')
-        
-        serializer = TrainingVideoSerializer(videos, many=True)  # ← Remove context here
+
+        videos = TrainingVideo.objects.filter(
+            organization=organization
+        ).order_by('-created_at')
+
+        serializer = TrainingVideoSerializer(videos, many=True)
         return Response(serializer.data)
+
 
 
 class TrainingVideoDetailView(APIView):
