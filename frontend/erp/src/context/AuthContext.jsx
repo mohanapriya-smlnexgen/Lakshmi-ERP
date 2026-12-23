@@ -1,217 +1,343 @@
-import React, { createContext, useState, useContext, useEffect } from "react";
 
-const AuthContext = createContext();
+import React, {
+  createContext,
+  useState,
+  useContext,
+  useEffect,
+  useCallback,
+} from "react";
+
+import api, { clearAuth } from "../services/api";
+
+const AuthContext = createContext(null);
 
 export const useAuth = () => {
+
   const context = useContext(AuthContext);
+
   if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
+    throw new Error(
+      "useAuth must be used within an AuthProvider"
+    );
   }
+
   return context;
 };
 
-// Hardcoded for local development only
-// Change this to your production URL when deploying
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+
 export const AuthProvider = ({ children }) => {
+
   const [user, setUser] = useState(null);
+
   const [organization, setOrganization] = useState(null);
+
   const [loading, setLoading] = useState(true);
+
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+
   const [csrfToken, setCsrfToken] = useState("");
 
-  // Debug: show what URL we're using
-  console.log("[Auth] Using backend URL:", API_BASE_URL);
 
-  useEffect(() => {
-    const init = async () => {
-      await getCsrfToken();
-      await checkAuthStatus();
-      setLoading(false);
-    };
+  // ==========================================
+  // GET CSRF TOKEN (OPTIONAL)
+  // ==========================================
 
-    init();
-  }, []);
+  const getCsrfToken = useCallback(async () => {
 
-  const getCsrfToken = async () => {
-  try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/auth/csrf-token/`,
-      { method: "GET", credentials: "include" }
-    );
-
-    console.log("[CSRF] Status:", response.status);
-
-    if (response.ok) {
-      const data = await response.json();
-      setCsrfToken(data.csrfToken);
-      console.log("[CSRF] Token set:", data.csrfToken);
-    } else {
-      console.warn("[CSRF] Endpoint failed with status:", response.status);
-      // Fallback to cookie
-      const cookieToken = getCsrfTokenFromCookie();
-      if (cookieToken) {
-        setCsrfToken(cookieToken);
-        console.log("[CSRF] Fallback from cookie:", cookieToken);
-      }
-    }
-  } catch (error) {
-    console.error("[CSRF] Fetch error:", error);
-    // Fallback even on network error
-    const cookieToken = getCsrfTokenFromCookie();
-    if (cookieToken) setCsrfToken(cookieToken);
-  }
-};
-
-  const getCsrfTokenFromCookie = () => {
-    const name = "csrftoken";
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== "") {
-      const cookies = document.cookie.split(";");
-      for (let i = 0; i < cookies.length; i++) {
-        const cookie = cookies[i].trim();
-        if (cookie.substring(0, name.length + 1) === name + "=") {
-          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-          break;
-        }
-      }
-    }
-    return cookieValue;
-  };
-
-  const checkAuthStatus = async () => {
     try {
-      const token = getCsrfTokenFromCookie();
 
       const response = await fetch(
-        `${API_BASE_URL}/api/auth/current-user/`,
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token && { "X-CSRFToken": token }),
-          },
-          credentials: "include",
-        }
+        `${API_BASE_URL}/api/auth/csrf-token/`
       );
 
-      console.log("Auth status check response:", response.status);
-
       if (response.ok) {
+
         const data = await response.json();
-        console.log("Auth status data:", data);
-        if (data.success) {
-          if (data.access) {
-  localStorage.setItem("access_token", data.access);
-}
 
-if (data.refresh) {
-  localStorage.setItem("refresh_token", data.refresh);
-}
-          setUser(data.user);
-          setOrganization(data.organization);
-          setIsAuthenticated(true);
-        }
+        setCsrfToken(data.csrfToken || "");
+
+        return data.csrfToken;
+
       }
+
     } catch (error) {
-      console.error("Auth check failed:", error);
+
+      console.error("CSRF fetch error:", error);
+
     }
-  };
 
-  const login = async (credentials) => {
+    return "";
+
+  }, []);
+
+
+  // ==========================================
+  // CHECK AUTH STATUS
+  // ==========================================
+
+  const checkAuthStatus = useCallback(async () => {
+
+    const accessToken = localStorage.getItem("access_token");
+
+    const refreshToken = localStorage.getItem("refresh_token");
+
+    // No tokens → user is logged out
+    if (!accessToken && !refreshToken) {
+
+      setUser(null);
+      setOrganization(null);
+      setIsAuthenticated(false);
+
+      return false;
+    }
+
     try {
-      console.log("Attempting login with:", credentials);
 
-      const token = getCsrfTokenFromCookie();
+      // Axios automatically attaches JWT
+      // If access expired, interceptor refreshes it
+      const response = await api.get(
+        "/auth/current-user/"
+      );
 
-      const response = await fetch(`${API_BASE_URL}/api/auth/login/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "X-CSRFToken": token }),
-        },
-        body: JSON.stringify(credentials),
-        credentials: "include",
-      });
-
-      console.log("Login response status:", response.status);
-
-      const data = await response.json();
-      console.log("Login response data:", data);
+      const data = response.data;
 
       if (data.success) {
+
         setUser(data.user);
         setOrganization(data.organization);
+
         setIsAuthenticated(true);
-        return {
-          success: true,
-          user: data.user,
-          organization: data.organization,
-        };
-      } else {
+
+        return true;
+
+      }
+
+      setUser(null);
+      setOrganization(null);
+      setIsAuthenticated(false);
+
+      return false;
+
+    } catch (error) {
+
+      console.error(
+        "Auth status check failed:",
+        error.response?.data || error.message
+      );
+
+      setUser(null);
+      setOrganization(null);
+      setIsAuthenticated(false);
+
+      return false;
+
+    }
+
+  }, []);
+
+
+  // ==========================================
+  // LOGIN
+  // ==========================================
+
+  const login = async (credentials) => {
+
+    try {
+
+      const response = await api.post(
+        "/auth/login/",
+        credentials
+      );
+
+      const data = response.data;
+
+      if (!data.success) {
+
         return {
           success: false,
           error: data.error || "Login failed",
         };
+
       }
+
+      // Validate tokens
+      if (!data.access || !data.refresh) {
+
+        return {
+          success: false,
+          error: "Authentication tokens missing from server",
+        };
+
+      }
+
+      // Save tokens
+      localStorage.setItem(
+        "access_token",
+        data.access
+      );
+
+      localStorage.setItem(
+        "refresh_token",
+        data.refresh
+      );
+
+      // Update React state
+      setUser(data.user);
+      setOrganization(data.organization);
+
+      setIsAuthenticated(true);
+
+      return {
+        success: true,
+        user: data.user,
+        organization: data.organization,
+      };
+
     } catch (error) {
-      console.error("Login error:", error);
+
+      console.error(
+        "Login error:",
+        error.response?.data || error.message
+      );
+
       return {
         success: false,
-        error: "Network error. Please try again.",
+        error:
+          error.response?.data?.error ||
+          "Network error. Please try again.",
       };
+
     }
+
   };
+
+
+  // ==========================================
+  // LOGOUT
+  // ==========================================
 
   const logout = async () => {
-    try {
-      const token = getCsrfTokenFromCookie();
 
-      await fetch(`${API_BASE_URL}/api/auth/logout/`, {
-        method: "POST",
-        headers: {
-          ...(token && { "X-CSRFToken": token }),
-        },
-        credentials: "include",
-      });
+    const refreshToken = localStorage.getItem("refresh_token");
+
+    try {
+
+      if (refreshToken) {
+
+        // Send refresh token to blacklist
+        await api.post(
+          "/auth/logout/",
+          {
+            refresh: refreshToken,
+          }
+        );
+
+      }
+
     } catch (error) {
-      console.error("Logout error:", error);
+
+      console.error(
+        "Logout API error:",
+        error.response?.data || error.message
+      );
+
     } finally {
+
+      // Always clear frontend authentication
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("refresh_token");
+
+      localStorage.removeItem("user");
+      localStorage.removeItem("organization");
+
       setUser(null);
       setOrganization(null);
+
       setIsAuthenticated(false);
+
+      window.location.href = "/login";
+
     }
+
   };
+
+
+  // ==========================================
+  // EMPLOYEE LOGOUT
+  // ==========================================
 
   const employeeLogout = async () => {
-  try {
-    await api.post("/auth/employee-logout/");
-  } catch (err) {
-    console.warn("Employee logout failed, proceeding client-side", err);
-  }
 
-  document.cookie = "sessionid=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+    await logout();
 
-  setUser(null);
-  setOrganization(null);
-  setIsAuthenticated(false);
-
-  window.location.href = "/employee_login";
-};
-
-  const value = {
-    user,
-    organization,
-    isAuthenticated,
-    loading,
-    csrfToken,
-    login,
-    logout,
-    checkAuthStatus,
-    getCsrfToken,
-    employeeLogout,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+
+  // ==========================================
+  // INITIAL AUTH CHECK
+  // ==========================================
+
+  useEffect(() => {
+
+    let mounted = true;
+
+    const init = async () => {
+
+      try {
+
+        await checkAuthStatus();
+
+      } finally {
+
+        if (mounted) {
+          setLoading(false);
+        }
+
+      }
+
+    };
+
+    init();
+
+    return () => {
+      mounted = false;
+    };
+
+  }, [checkAuthStatus]);
+
+
+  // ==========================================
+  // CONTEXT VALUE
+  // ==========================================
+
+  const value = {
+
+    user,
+    organization,
+
+    isAuthenticated,
+    loading,
+
+    csrfToken,
+
+    login,
+    logout,
+
+    checkAuthStatus,
+    getCsrfToken,
+
+    employeeLogout,
+
+  };
+
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+
 };
