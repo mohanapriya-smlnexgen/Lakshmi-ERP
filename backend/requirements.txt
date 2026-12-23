@@ -39,3 +39,4 @@ whitenoise==6.6.0
 daphne==4.2.1
 channels==4.3.2
 python-dotenv
+django-filter
