@@ -102,6 +102,13 @@ export const AuthProvider = ({ children }) => {
         const data = await response.json();
         console.log("Auth status data:", data);
         if (data.success) {
+          if (data.access) {
+  localStorage.setItem("access_token", data.access);
+}
+
+if (data.refresh) {
+  localStorage.setItem("refresh_token", data.refresh);
+}
           setUser(data.user);
           setOrganization(data.organization);
           setIsAuthenticated(true);

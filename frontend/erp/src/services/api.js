@@ -60,26 +60,26 @@ function getCsrfToken() {
 
 
 // === REQUEST INTERCEPTOR ===
+
 api.interceptors.request.use(
   (config) => {
-    // 1. Attach CSRF Token (for session-based security)
     const csrfToken = getCsrfToken();
+
     if (csrfToken) {
       config.headers["X-CSRFToken"] = csrfToken;
     }
 
-    // // 2. Attach Access Token (for token-based authentication)
-    // const accessToken = localStorage.getItem("access_token");
-    // if (accessToken && !config.headers.Authorization) {
-    //   config.headers.Authorization = `Bearer ${accessToken}`;
-    // }
+    const accessToken = localStorage.getItem("access_token");
+
+    if (accessToken) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
+    }
 
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
+
 
 // === RESPONSE INTERCEPTOR (401/403 Handling) ===
 api.interceptors.response.use(
