@@ -34,7 +34,7 @@ SECRET_KEY = 'django-insecure-rx=7v(8vvc-%@ses*y91v%8a-w8ygfks9jth_-!2#xb0ld)xv&
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+
 
 
 # Application definition
@@ -198,10 +198,11 @@ REST_FRAMEWORK = {
     ],
 }
 
-ALLOWED_HOSTS = os.getenv(
-    "ALLOWED_HOSTS",
-    "localhost,127.0.0.1"
-).split(",")
+ALLOWED_HOSTS = [
+    "lakshmi-erp.onrender.com",
+    "localhost",
+    "127.0.0.1",
+]
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
