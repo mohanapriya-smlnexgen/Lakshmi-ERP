@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'channels', 
     'rest_framework',
     'rest_framework.authtoken',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     'simple_history',
     
@@ -187,16 +188,29 @@ STATIC_ROOT = '/var/www/ERP-SAAS/backend/staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # REST Framework settings
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.BasicAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
     ],
+
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
 }
+
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+
+    'ROTATE_REFRESH_TOKENS': False,
+    'BLACKLIST_AFTER_ROTATION': True,
+
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
 
 ALLOWED_HOSTS = [
     "lakshmi-erp.onrender.com",
@@ -205,19 +219,12 @@ ALLOWED_HOSTS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-
-    "https://erp.33threads.in",
-    "https://www.erp.33threads.in",
+    "https://lakshmi-erp-frontend.onrender.com",
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_HEADERS = True
 CSRF_TRUSTED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "https://erp.33threads.in",
-    "https://www.erp.33threads.in",
+    "https://lakshmi-erp-frontend.onrender.com",
 ]
 # Authentication settings
 AUTHENTICATION_BACKENDS = [
@@ -237,12 +244,12 @@ DEFAULT_FROM_EMAIL = 'smlnexgenllp@gmail.com'
 COMPANY_NAME = "SMLNEXGENLLP Pvt Ltd"
 COMPANY_EMAIL = "hr@yourcompany.com"
 DEFAULT_FROM_EMAIL = "hr@yourcompany.com"
-SESSION_COOKIE_SAMESITE = 'Lax'  # or 'None' if frontend/backend different ports
-SESSION_COOKIE_SECURE = False   # True only in production with HTTPS
+SESSION_COOKIE_SAMESITE = 'None'  # or 'None' if frontend/backend different ports
+SESSION_COOKIE_SECURE = True   # True only in production with HTTPS
 SESSION_COOKIE_HTTPONLY = True  # Keep True
 SESSION_COOKIE_PATH = '/'
-CSRF_COOKIE_SAMESITE = 'Lax'
-CSRF_COOKIE_SECURE = False
+CSRF_COOKIE_SAMESITE = 'None'
+CSRF_COOKIE_SECURE = True
 
 # ASGI
 ASGI_APPLICATION = "ERP.asgi.application"
